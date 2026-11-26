@@ -42,7 +42,7 @@ public class ChatMessage
     public static ChatMessage JoinRejected(string reason) => new() { Type = MessageType.JoinRejected, Sender = Protocol.ServerName, Text = reason };
     public static ChatMessage Chat(string sender, string text) => new() { Type = MessageType.Chat, Sender = sender, Text = text };
     public static ChatMessage Private(string sender, string target, string text) => new() { Type = MessageType.Private, Sender = sender, Target = target, Text = text };
-    public static ChatMessage System(string text) => new() { Type = MessageType.System, Sender = Protocol.ServerName, Text = text };
+    public static ChatMessage SystemNotice(string text) => new() { Type = MessageType.System, Sender = Protocol.ServerName, Text = text };
     public static ChatMessage UserList(List<string> users) => new() { Type = MessageType.UserList, Sender = Protocol.ServerName, Users = users };
     public static ChatMessage Leave(string username) => new() { Type = MessageType.Leave, Sender = username };
 
