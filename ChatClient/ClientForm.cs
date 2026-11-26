@@ -1,6 +1,7 @@
 using System.Net.Sockets;
 using ChatApp.Shared;
 using ChatClient.Network;
+using ChatClient.Services;
 
 namespace ChatClient;
 
@@ -10,6 +11,7 @@ namespace ChatClient;
 public class ClientForm : Form
 {
     private readonly ChatClientConnection _connection = new();
+    private readonly ChatHistory _history = new();
 
     // Bağlantı paneli
     private readonly TextBox _txtHost = new();
@@ -27,6 +29,7 @@ public class ClientForm : Form
 
     private const string Everyone = "Herkes";
     private readonly Button _btnSend = new();
+    private readonly Button _btnSaveHistory = new();
 
     public ClientForm()
     {
@@ -66,6 +69,10 @@ public class ClientForm : Form
         _btnDisconnect.Size = new Size(110, 28);
         _btnDisconnect.Click += BtnDisconnect_Click;
 
+        _btnSaveHistory.Text = "Geçmişi Kaydet";
+        _btnSaveHistory.Size = new Size(110, 28);
+        _btnSaveHistory.Click += BtnSaveHistory_Click;
+
         _lblStatus.AutoSize = true;
         _lblStatus.Font = new Font("Segoe UI", 9, FontStyle.Bold);
         _lblStatus.Margin = new Padding(10, 7, 3, 3);
@@ -73,7 +80,7 @@ public class ClientForm : Form
         top.Controls.AddRange(new Control[]
         {
             MakeLabel("Sunucu:"), _txtHost, MakeLabel("Port:"), _numPort,
-            MakeLabel("Ad:"), _txtUsername, _btnConnect, _btnDisconnect, _lblStatus
+            MakeLabel("Ad:"), _txtUsername, _btnConnect, _btnDisconnect, _btnSaveHistory, _lblStatus
         });
 
         // Sağda çevrimiçi kullanıcılar
@@ -257,11 +264,40 @@ public class ClientForm : Form
 
     private void AppendLine(string text, Color color)
     {
+        _history.AddLine(text);
         _rtbMessages.SelectionStart = _rtbMessages.TextLength;
         _rtbMessages.SelectionLength = 0;
         _rtbMessages.SelectionColor = color;
         _rtbMessages.AppendText(text + Environment.NewLine);
         _rtbMessages.ScrollToCaret();
+    }
+
+    private void BtnSaveHistory_Click(object? sender, EventArgs e)
+    {
+        if (_history.Count == 0)
+        {
+            MessageBox.Show("Kaydedilecek mesaj yok.", "Bilgi", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        using var dialog = new SaveFileDialog
+        {
+            Title = "Mesaj Geçmişini Kaydet",
+            Filter = "Metin dosyası (*.txt)|*.txt",
+            FileName = ChatHistory.DefaultFileName(string.IsNullOrWhiteSpace(_txtUsername.Text) ? "istemci" : _txtUsername.Text.Trim())
+        };
+        if (dialog.ShowDialog(this) != DialogResult.OK)
+            return;
+
+        try
+        {
+            _history.SaveToFile(dialog.FileName);
+            MessageBox.Show($"{_history.Count} satır kaydedildi.", "Kaydedildi", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show($"Dosya kaydedilemedi:\n{ex.Message}", "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
     }
 
     private void UpdateUi()
