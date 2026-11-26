@@ -109,4 +109,4 @@ Her mesaj, `StreamWriter.WriteLine` ile tek satır JSON olarak yazılır ve kar�
 ## Öğrenci
 
 - **Ad Soyad:** Halenaz Sarı
-- **Öğrenci No:** _(buraya öğrenci numaranızı yazın)_
+- **Öğrenci No:** _240541008_
