@@ -22,7 +22,10 @@ public class ClientForm : Form
     // Sohbet alanı
     private readonly RichTextBox _rtbMessages = new();
     private readonly ListBox _lstUsers = new();
+    private readonly ComboBox _cmbRecipient = new();
     private readonly TextBox _txtMessage = new();
+
+    private const string Everyone = "Herkes";
     private readonly Button _btnSend = new();
 
     public ClientForm()
@@ -77,7 +80,10 @@ public class ClientForm : Form
         var grpUsers = new GroupBox { Text = "Çevrimiçi", Dock = DockStyle.Right, Width = 170, Padding = new Padding(6) };
         _lstUsers.Dock = DockStyle.Fill;
         _lstUsers.IntegralHeight = false;
+        _lstUsers.DoubleClick += LstUsers_DoubleClick;
+        var lblHint = new Label { Text = "Özel mesaj için çift tıklayın", Dock = DockStyle.Bottom, Height = 30, ForeColor = Color.Gray };
         grpUsers.Controls.Add(_lstUsers);
+        grpUsers.Controls.Add(lblHint);
 
         // Altta mesaj yazma alanı
         var bottom = new Panel { Dock = DockStyle.Bottom, Height = 40, Padding = new Padding(8, 6, 8, 6) };
@@ -89,7 +95,13 @@ public class ClientForm : Form
         _txtMessage.MaxLength = Protocol.MaxMessageLength;
         _txtMessage.PlaceholderText = "Mesajınızı yazın ve Enter'a basın...";
         _txtMessage.KeyDown += TxtMessage_KeyDown;
+        _cmbRecipient.Dock = DockStyle.Left;
+        _cmbRecipient.Width = 130;
+        _cmbRecipient.DropDownStyle = ComboBoxStyle.DropDownList;
+        _cmbRecipient.Items.Add(Everyone);
+        _cmbRecipient.SelectedIndex = 0;
         bottom.Controls.Add(_txtMessage);
+        bottom.Controls.Add(_cmbRecipient);
         bottom.Controls.Add(_btnSend);
 
         _rtbMessages.Dock = DockStyle.Fill;
@@ -142,7 +154,7 @@ public class ClientForm : Form
     private async void BtnDisconnect_Click(object? sender, EventArgs e)
     {
         await _connection.DisconnectAsync();
-        _lstUsers.Items.Clear();
+        ResetUserList();
         AppendLine($"[{DateTime.Now:HH:mm:ss}] *** Bağlantı kesildi.", Color.Gray);
         UpdateUi();
     }
@@ -164,7 +176,11 @@ public class ClientForm : Form
 
         try
         {
-            await _connection.SendChatAsync(text);
+            string recipient = _cmbRecipient.SelectedItem as string ?? Everyone;
+            if (recipient == Everyone)
+                await _connection.SendChatAsync(text);
+            else
+                await _connection.SendPrivateAsync(recipient, text);
             _txtMessage.Clear();
         }
         catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException)
@@ -179,11 +195,11 @@ public class ClientForm : Form
         switch (message.Type)
         {
             case MessageType.UserList:
-                _lstUsers.BeginUpdate();
-                _lstUsers.Items.Clear();
-                foreach (var user in message.Users ?? new List<string>())
-                    _lstUsers.Items.Add(user == _connection.Username ? $"{user} (siz)" : user);
-                _lstUsers.EndUpdate();
+                UpdateUserList(message.Users ?? new List<string>());
+                break;
+
+            case MessageType.Private:
+                AppendLine(message.ToDisplayString(), Color.MediumVioletRed);
                 break;
 
             case MessageType.Chat:
@@ -197,9 +213,43 @@ public class ClientForm : Form
         }
     }
 
-    private void HandleConnectionLost(string reason)
+    /// <summary>Çevrimiçi listesini ve alıcı seçim kutusunu günceller.</summary>
+    private void UpdateUserList(List<string> users)
+    {
+        _lstUsers.BeginUpdate();
+        _lstUsers.Items.Clear();
+        foreach (var user in users)
+            _lstUsers.Items.Add(user == _connection.Username ? $"{user} (siz)" : user);
+        _lstUsers.EndUpdate();
+
+        // Seçili alıcı hâlâ çevrimiçiyse seçimi koru
+        string? selected = _cmbRecipient.SelectedItem as string;
+        _cmbRecipient.Items.Clear();
+        _cmbRecipient.Items.Add(Everyone);
+        foreach (var user in users.Where(u => u != _connection.Username))
+            _cmbRecipient.Items.Add(user);
+        _cmbRecipient.SelectedItem = selected is not null && _cmbRecipient.Items.Contains(selected) ? selected : Everyone;
+    }
+
+    private void LstUsers_DoubleClick(object? sender, EventArgs e)
+    {
+        if (_lstUsers.SelectedItem is not string item || item.EndsWith(" (siz)"))
+            return;
+        _cmbRecipient.SelectedItem = item;
+        _txtMessage.Focus();
+    }
+
+    private void ResetUserList()
     {
         _lstUsers.Items.Clear();
+        _cmbRecipient.Items.Clear();
+        _cmbRecipient.Items.Add(Everyone);
+        _cmbRecipient.SelectedIndex = 0;
+    }
+
+    private void HandleConnectionLost(string reason)
+    {
+        ResetUserList();
         AppendLine($"[{DateTime.Now:HH:mm:ss}] *** {reason}", Color.Firebrick);
         UpdateUi();
         ShowError(reason);
@@ -220,7 +270,7 @@ public class ClientForm : Form
         _btnConnect.Enabled = !connected;
         _btnDisconnect.Enabled = connected;
         _txtHost.Enabled = _numPort.Enabled = _txtUsername.Enabled = !connected;
-        _txtMessage.Enabled = _btnSend.Enabled = connected;
+        _txtMessage.Enabled = _btnSend.Enabled = _cmbRecipient.Enabled = connected;
         _lblStatus.Text = connected ? $"● Bağlı: {_connection.Username}" : "○ Bağlı değil";
         _lblStatus.ForeColor = connected ? Color.ForestGreen : Color.DimGray;
     }

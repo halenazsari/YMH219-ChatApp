@@ -202,7 +202,31 @@ public class ChatServerEngine
                 OnLog(chat.ToDisplayString());
                 await BroadcastAsync(chat);
                 break;
+
+            case MessageType.Private:
+                await SendPrivateAsync(sender, message.Target, text);
+                break;
         }
+    }
+
+    /// <summary>Özel mesajı yalnızca hedefe iletir, gönderene de bir kopyasını gönderir.</summary>
+    private async Task SendPrivateAsync(ClientConnection sender, string? targetName, string text)
+    {
+        ClientConnection? target = GetClients().FirstOrDefault(c =>
+            c.Username.Equals(targetName, StringComparison.OrdinalIgnoreCase));
+
+        if (target is null)
+        {
+            await TrySendAsync(sender, ChatMessage.SystemNotice($"'{targetName}' adlı kullanıcı bulunamadı."));
+            return;
+        }
+
+        var privateMessage = ChatMessage.Private(sender.Username, target.Username, text);
+        OnLog($"(Özel) {sender.Username} → {target.Username}");  // İçerik sunucu günlüğüne yazılmaz
+
+        await TrySendAsync(target, privateMessage);
+        if (target != sender)
+            await TrySendAsync(sender, privateMessage);
     }
 
     /// <summary>Mesajı tüm bağlı istemcilere gönderir. Gönderilemeyen istemciler atlanır.</summary>
